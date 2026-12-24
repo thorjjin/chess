@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>체스 아레나 · AI와 체스</title>
+<style>
+:root{--bg:#101820;--panel:#1b2935;--panel2:#243544;--text:#f3f6f8;--muted:#a9bac7;--accent:#78c6a3;--light:#eee4d2;--dark:#769656;--select:#f6d365}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 20% 0,#243746,#101820 55%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;padding:24px}
+main{max-width:1050px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px}.brand{font-size:clamp(23px,4vw,34px);font-weight:850;letter-spacing:-1px}.brand span{color:var(--accent)}.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.layout{display:grid;grid-template-columns:minmax(280px,620px) minmax(260px,1fr);gap:20px;align-items:start}
+.panel{background:linear-gradient(145deg,#21313e,#192631);border:1px solid #344957;border-radius:18px;padding:16px;box-shadow:0 16px 40px #0003}
+.board-wrap{width:100%;max-width:620px;margin:auto}.board{display:grid;grid-template-columns:repeat(8,1fr);border:7px solid #263946;border-radius:9px;overflow:hidden;box-shadow:0 12px 28px #0005;touch-action:manipulation}
+.square{aspect-ratio:1;border:0;padding:0;display:grid;place-items:center;position:relative;font-family:"Segoe UI Symbol","Noto Sans Symbols 2",serif;font-size:clamp(28px,6.2vw,64px);line-height:1;cursor:pointer;color:#111}
+.square.light{background:var(--light)}.square.dark{background:var(--dark)}
+.square.white-piece{color:#fffdf6;text-shadow:0 1px 2px #222,1px 0 1px #222,-1px 0 1px #222}
+.square.black-piece{color:#171717;text-shadow:0 1px 1px #eee}
+.square.selected{background:#e7c84b!important}.square.last{box-shadow:inset 0 0 0 5px #f5df6b99}
+.square.target:after{content:"";position:absolute;width:22%;height:22%;border-radius:50%;background:#173b25a8}
+.square.capture:after{content:"";position:absolute;inset:5%;border:5px solid #173b2599;border-radius:50%}
+.coords{position:absolute;font:700 10px system-ui;left:4px;top:3px;color:#18251b99;pointer-events:none}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.btn,select{border:1px solid #496170;border-radius:10px;background:#2a3d4b;color:var(--text);padding:10px 13px;font-weight:650;cursor:pointer}.btn.primary{background:var(--accent);border-color:var(--accent);color:#10221a}.btn:disabled{opacity:.4;cursor:not-allowed}
+select{min-width:110px}.status{font-weight:750;font-size:17px;margin:2px 0 8px}.hint{color:var(--muted);font-size:13px;line-height:1.5}.side-title{font-size:17px;font-weight:800;margin:0 0 12px}.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0}.moves{height:290px;overflow:auto;background:#14212a;border:1px solid #344957;border-radius:12px;padding:10px;display:grid;grid-template-columns:52px 1fr 1fr;gap:4px 8px;align-content:start;font-variant-numeric:tabular-nums}.moves div{padding:5px 7px;border-radius:6px}.num{color:var(--muted)}.move{background:#263b49}.move.latest{background:#426a5a;color:#fff}.captured{font-size:20px;min-height:28px;letter-spacing:1px}.thinking{color:#f5d77a;font-size:13px;min-height:20px}.footer{color:var(--muted);font-size:12px;margin-top:14px;line-height:1.5}.modal{position:fixed;inset:0;background:#0009;display:none;place-items:center;padding:20px}.modal.show{display:grid}.dialog{background:#20313e;border:1px solid #536b7a;padding:18px;border-radius:16px;text-align:center}.promos{display:flex;gap:8px;margin-top:12px}.promos button{font-size:35px;width:58px;height:58px;border:1px solid #627987;border-radius:10px;background:#304654;color:white;cursor:pointer}
+@media(max-width:800px){body{padding:12px}.layout{grid-template-columns:1fr}.panel{padding:12px}.moves{height:190px}.top{align-items:flex-start}.board{border-width:4px}}
+</style>
+</head>
+<body>
+<main>
+  <header class="top"><div><div class="brand">CHESS <span>ARENA</span></div><div class="sub">나만의 체스 대국장 · AI와 한 판</div></div><div class="sub">♟ 정식 체스 규칙 지원</div></header>
+  <div class="layout">
+    <section class="panel">
+      <div class="row"><div class="status" id="status">백 차례</div><div class="hint" id="turnLabel">당신은 백</div></div>
+      <div class="board-wrap"><div class="board" id="board" aria-label="체스판"></div></div>
+      <div class="controls">
+        <button class="btn" id="undo">↶ 한 수 무르기</button>
+        <button class="btn" id="newGame">새 게임</button>
+        <button class="btn" id="flip">판 뒤집기</button>
+        <button class="btn primary" id="hintBtn">힌트</button>
+      </div>
+      <div class="footer">말을 선택한 뒤 표시되는 칸을 누르세요. 특수 규칙(캐슬링·앙파상·프로모션)과 체크·체크메이트·무승부 판정은 체스 규칙에 따라 처리됩니다.</div>
+    </section>
+    <aside class="panel">
+      <h2 class="side-title">대국 설정</h2>
+      <div class="row"><label for="difficulty">AI 난이도</label><select id="difficulty"><option value="1">하 · 입문</option><option value="2" selected>중 · 보통</option><option value="3">상 · 도전</option></select></div>
+      <div class="row"><label for="color">내 진영</label><select id="color"><option value="w" selected>백 (먼저 시작)</option><option value="b">흑 (AI가 먼저)</option></select></div>
+      <div class="row"><span>AI 상태</span><span class="thinking" id="thinking">대기 중</span></div>
+      <hr style="border-color:#344957">
+      <h2 class="side-title">기보</h2>
+      <div class="moves" id="moves"></div>
+      <div class="row"><span class="hint">백이 잡은 말</span><span class="captured" id="whiteCaptured"></span></div>
+      <div class="row"><span class="hint">흑이 잡은 말</span><span class="captured" id="blackCaptured"></span></div>
+      <div class="footer">난이도는 AI의 탐색 깊이와 수 평가 수준을 조절합니다. 상 난이도는 기기 성능에 따라 생각하는 시간이 길어질 수 있습니다.</div>
+    </aside>
+  </div>
+</main>
+<div class="modal" id="promotionModal"><div class="dialog"><strong>승격할 말을 선택하세요</strong><div class="promos" id="promotionChoices"></div></div></div>
+<script type="module">
+import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
+
+const game = new Chess();
+const boardEl = document.getElementById("board");
+const statusEl = document.getElementById("status");
+const movesEl = document.getElementById("moves");
+const thinkingEl = document.getElementById("thinking");
+const difficultyEl = document.getElementById("difficulty");
+const colorEl = document.getElementById("color");
+const modal = document.getElementById("promotionModal");
+const symbols = {wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"};
+const values = {p:100,n:320,b:335,r:500,q:900,k:20000};
+let selected = null, legalTargets = [], flipped = false, human = "w", thinking = false, pendingPromotion = null, lastMove = null;
+let history = [];
+
+function snapshot(){ history.push({fen:game.fen(),lastMove}); if(history.length>250)history.shift(); }
+function pieceAt(sq){return game.get(sq);}
+function filesRank(){const out=[];for(let r=0;r<8;r++)for(let f=0;f<8;f++){const file=flipped?7-f:f,rank=flipped?r+1:8-r;out.push(String.fromCharCode(97+file)+rank);}return out;}
+function render(){
+  boardEl.innerHTML="";
+  const squares=filesRank();
+  for(const sq of squares){
+    const p=pieceAt(sq), file=sq.charCodeAt(0)-97, rank=Number(sq[1]);
+    const el=document.createElement("button");
+    el.className="square "+(((file+rank)%2===0)?"light":"dark");
+    if(p)el.classList.add(p.color==="w"?"white-piece":"black-piece");
+    if(sq===selected)el.classList.add("selected");
+    if(lastMove&&(sq===lastMove.from||sq===lastMove.to))el.classList.add("last");
+    if(legalTargets.includes(sq))el.classList.add(p?"capture":"target");
+    el.textContent=p?symbols[p.color+p.type]:"";
+    if((!flipped&&file===0)||(flipped&&file===7)){const c=document.createElement("span");c.className="coords";c.textContent=rank;el.append(c);}
+    if((!flipped&&rank===1)||(flipped&&rank===8)){const c=document.createElement("span");c.className="coords";c.style.left="auto";c.style.right="4px";c.style.top="auto";c.style.bottom="3px";c.textContent=String.fromCharCode(97+file);el.append(c);}
+    el.addEventListener("click",()=>onSquare(sq));boardEl.append(el);
+  }
+  updateInfo();
+}
+function updateInfo(){
+  const turn=game.turn()==="w"?"백":"흑";
+  let text=turn+" 차례";
+  if(game.isCheck())text+=" · 체크!";
+  if(game.isCheckmate())text="체크메이트! "+(game.turn()==="w"?"흑":"백")+" 승리";
+  else if(game.isStalemate())text="스테일메이트 · 무승부";
+  else if(game.isThreefoldRepetition())text="3회 반복 · 무승부 주장 가능";
+  else if(game.isInsufficientMaterial())text="기물 부족 · 무승부";
+  else if(game.isDraw())text="무승부";
+  statusEl.textContent=text;
+  document.getElementById("turnLabel").textContent="당신은 "+(human==="w"?"백":"흑");
+  const hist=game.history({verbose:true});
+  movesEl.innerHTML="";
+  for(let i=0;i<hist.length;i+=2){
+    const n=document.createElement("div");n.className="num";n.textContent=(i/2+1)+".";
+    const w=document.createElement("div");w.className="move";w.textContent=hist[i]?.san||"";
+    const b=document.createElement("div");b.className="move";b.textContent=hist[i+1]?.san||"";
+    if(i===hist.length-1||i+1===hist.length-1)(i+1===hist.length-1?b:w).classList.add("latest");
+    movesEl.append(n,w,b);
+  }
+  movesEl.scrollTop=movesEl.scrollHeight;
+  const capturedW=[],capturedB=[];
+  for(const m of hist){if(m.captured){(m.color==="w"?capturedW:capturedB).push(symbols[(m.color==="w"?"b":"w")+m.captured]);}}
+  document.getElementById("whiteCaptured").textContent=capturedW.join(" ");
+  document.getElementById("blackCaptured").textContent=capturedB.join(" ");
+  document.getElementById("undo").disabled=thinking||hist.length===0;
+}
+function onSquare(sq){
+  if(thinking||game.isGameOver()||game.turn()!==human)return;
+  const p=pieceAt(sq);
+  if(selected){
+    const moves=game.moves({square:selected,verbose:true}).filter(m=>m.to===sq);
+    if(moves.length){
+      if(moves.some(m=>m.flags.includes("p"))){openPromotion(selected,sq);return;}
+      makeMove({from:selected,to:sq});return;
+    }
+  }
+  if(p&&p.color===human){selected=sq;legalTargets=game.moves({square:sq,verbose:true}).map(m=>m.to);}
+  else{selected=null;legalTargets=[];}
+  render();
+}
+function openPromotion(from,to){
+  pendingPromotion={from,to};const box=document.getElementById("promotionChoices");box.innerHTML="";
+  for(const type of ["q","r","b","n"]){const btn=document.createElement("button");btn.textContent=symbols[human+type];btn.onclick=()=>{modal.classList.remove("show");makeMove({from,to,promotion:type});};box.append(btn);}
+  modal.classList.add("show");
+}
+function makeMove(move){
+  try{snapshot();const result=game.move(move);lastMove={from:result.from,to:result.to};selected=null;legalTargets=[];pendingPromotion=null;render();if(!game.isGameOver()&&game.turn()!==human)window.setTimeout(aiMove,80);}
+  catch(e){console.warn(e);}
+}
+function evaluate(){
+  let score=0;
+  const board=game.board();
+  for(let r=0;r<8;r++)for(let f=0;f<8;f++){
+    const p=board[r][f];if(!p)continue;
+    const sign=p.color==="w"?1:-1, center=3.5-Math.abs(3.5-f)+3.5-Math.abs(3.5-r);
+    let positional=0;
+    if(p.type==="p")positional=(p.color==="w"?(6-r):r)*7;
+    if(p.type==="n"||p.type==="b")positional=center*5;
+    if(p.type==="q")positional=center*2;
+    if(p.type==="k")positional=-center*3;
+    score+=sign*(values[p.type]+positional);
+  }
+  return score;
+}
+function moveOrder(m){
+  let s=0;if(m.captured)s+=10*values[m.captured]-values[m.piece];if(m.promotion)s+=values[m.promotion];if(m.san.includes("+"))s+=40;if(m.san.includes("#"))s+=100000;return s;
+}
+function minimax(depth,alpha,beta,maximizing){
+  if(depth===0||game.isGameOver()){
+    if(game.isCheckmate())return game.turn()==="w"?-100000-depth:100000+depth;
+    return evaluate();
+  }
+  const moves=game.moves({verbose:true}).sort((a,b)=>moveOrder(b)-moveOrder(a));
+  if(maximizing){
+    let best=-Infinity;
+    for(const m of moves){game.move(m);const val=minimax(depth-1,alpha,beta,false);game.undo();best=Math.max(best,val);alpha=Math.max(alpha,best);if(beta<=alpha)break;}
+    return best;
+  }else{
+    let best=Infinity;
+    for(const m of moves){game.move(m);const val=minimax(depth-1,alpha,beta,true);game.undo();best=Math.min(best,val);beta=Math.min(beta,best);if(beta<=alpha)break;}
+    return best;
+  }
+}
+function chooseAiMove(){
+  const depth=Number(difficultyEl.value)+1;
+  const moves=game.moves({verbose:true}).sort((a,b)=>moveOrder(b)-moveOrder(a));
+  let best=-Infinity,bestMoves=[];
+  for(const m of moves){
+    game.move(m);const score=minimax(depth-1,-Infinity,Infinity,false);game.undo();
+    const adjusted=human==="w"?-score:score;
+    if(adjusted>best){best=adjusted;bestMoves=[m];}else if(adjusted===best)bestMoves.push(m);
+  }
+  return bestMoves[Math.floor(Math.random()*bestMoves.length)];
+}
+function aiMove(){
+  if(game.isGameOver()||game.turn()===human)return;
+  thinking=true;thinkingEl.textContent="생각하는 중…";render();
+  setTimeout(()=>{
+    const m=chooseAiMove();
+    if(m){snapshot();const result=game.move(m);lastMove={from:result.from,to:result.to};}
+    thinking=false;thinkingEl.textContent="대기 중";selected=null;legalTargets=[];render();
+  },30);
+}
+document.getElementById("undo").onclick=()=>{
+  if(thinking||history.length===0)return;
+  const steps=game.turn()===human?2:1;
+  for(let i=0;i<steps&&history.length;i++){const s=history.pop();game.load(s.fen);lastMove=s.lastMove;}
+  selected=null;legalTargets=[];render();
+};
+document.getElementById("newGame").onclick=()=>{
+  game.reset();history=[];selected=null;legalTargets=[];lastMove=null;human=colorEl.value;render();
+  if(human==="b")setTimeout(aiMove,100);
+};
+document.getElementById("flip").onclick=()=>{flipped=!flipped;render();};
+document.getElementById("hintBtn").onclick=()=>{
+  if(thinking||game.isGameOver()||game.turn()!==human)return;
+  thinkingEl.textContent="힌트 계산 중…";
+  setTimeout(()=>{
+    const moves=game.moves({verbose:true});let best=null,bestScore=human==="w"?-Infinity:Infinity;
+    for(const m of moves){game.move(m);const s=evaluate();game.undo();if((human==="w"&&s>bestScore)||(human==="b"&&s<bestScore)){bestScore=s;best=m;}}
+    thinkingEl.textContent=best?"추천: "+best.san:"대기 중";
+    if(best){selected=best.from;legalTargets=[best.to];render();}
+  },20);
+};
+difficultyEl.onchange=()=>{thinkingEl.textContent="난이도 변경됨";};
+colorEl.onchange=()=>{human=colorEl.value;};
+human=colorEl.value;render();
+</script>
+</body>
+</html>
